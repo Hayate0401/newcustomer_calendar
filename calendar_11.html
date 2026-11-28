@@ -717,6 +717,10 @@ body {
 //  設定
 // ══════════════════════════════════════════════
 const API_URL   = 'https://script.google.com/macros/s/AKfycbxT-X0BdGWB3M6KLdy8p9EntyfQ3MMY1zlM_AiPudYCfEHIEsTFr5HB_NaSIYhxFjJlJQ/exec';
+const KEY_STORAGE = 'newcustomerCalendarKey'; // 入力したパスワードをこの端末に覚えておく
+let calendarKey = loadKey();
+function loadKey() { try { return localStorage.getItem(KEY_STORAGE) || ''; } catch (e) { return ''; } }
+function saveKey(k) { try { if (k) localStorage.setItem(KEY_STORAGE, k); else localStorage.removeItem(KEY_STORAGE); } catch (e) {} }
 const MONTHS_EN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTHS_JP = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 
@@ -751,6 +755,15 @@ function fetchData() {
     done = true;
     clearTimeout(timer);
     cleanup(cbName);
+    if (data && data.error === 'auth') {
+      // パスワードが違う（または変更された）→ もう一度入力してもらう
+      calendarKey = '';
+      saveKey('');
+      hideLoadingScreen();
+      setStatus('error', 'パスワードを入力してください。');
+      showPasswordScreen('パスワードが違います。もう一度入力してください。');
+      return;
+    }
     members = Array.isArray(data) ? data : [];
     const t = new Date();
     setStatus('ok', `${members.length}件取得済み（${t.getHours()}:${pad(t.getMinutes())} 更新）`);
@@ -761,7 +774,7 @@ function fetchData() {
   // <script>タグを動的に挿入してGASへリクエスト
   const script = document.createElement('script');
   script.id  = cbName + '_el';
-  script.src = API_URL + '?callback=' + cbName;
+  script.src = API_URL + '?callback=' + cbName + '&key=' + encodeURIComponent(calendarKey);
   script.onerror = function() {
     if (done) return;
     done = true;
@@ -1074,19 +1087,33 @@ render(); renderMobile();      // まず空カレンダーを表示
 // ══════════════════════════════════════════════
 //  パスワード認証
 // ══════════════════════════════════════════════
-const CORRECT_PASSWORD = '100200400'; // ← ここを好きなパスワードに変更してください
+// パスワードはこのページには書かない（GAS側のスクリプトプロパティ CALENDAR_KEY で管理）
+function showPasswordScreen(msg) {
+  document.getElementById('passwordScreen').style.display = 'flex';
+  document.getElementById('passwordError').textContent = msg || '';
+  const input = document.getElementById('passwordInput');
+  input.value = '';
+  input.focus();
+}
 
 function checkPassword() {
-  const input = document.getElementById('passwordInput').value;
-  const errEl = document.getElementById('passwordError');
-  if (input === CORRECT_PASSWORD) {
-    document.getElementById('passwordScreen').style.display = 'none';
-    fetchData(); // 認証後にデータ取得開始
-  } else {
-    errEl.textContent = 'パスワードが違います。もう一度お試しください。';
-    document.getElementById('passwordInput').value = '';
-    document.getElementById('passwordInput').focus();
+  const input = document.getElementById('passwordInput').value.trim();
+  if (!input) {
+    document.getElementById('passwordError').textContent = 'パスワードを入力してください。';
+    return;
   }
+  calendarKey = input;
+  saveKey(input);
+  document.getElementById('passwordScreen').style.display = 'none';
+  fetchData(); // 認証後にデータ取得開始（パスワードが違えばGASが教えてくれる）
+}
+
+// 前に入力したパスワードが残っていれば、そのまま表示する
+if (calendarKey) {
+  document.getElementById('passwordScreen').style.display = 'none';
+  fetchData();
+} else {
+  showPasswordScreen('');
 }
 
 // パスワード入力欄のフォーカス時に枠線を青に
