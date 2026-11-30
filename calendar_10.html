@@ -606,14 +606,14 @@ function fetchData() {
   const cbName = '__gasCallback_' + Date.now();
   let done = false;
 
-  // 12秒タイムアウト
+  // 45秒タイムアウト（GAS側が混んでいるときに備えて長めに待つ）
   const timer = setTimeout(() => {
     if (done) return;
     done = true;
     cleanup(cbName);
     setStatus('error', 'タイムアウト：データの取得に失敗しました。「データを再取得」ボタンをお試しください。');
     hideLoadingScreen();
-  }, 12000);
+  }, 45000);
 
   // グローバルコールバックを登録
   window[cbName] = function(data) {
